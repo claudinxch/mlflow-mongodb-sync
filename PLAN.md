@@ -23,7 +23,7 @@ When the AI team registers a model version in MLflow, a document in the data tea
 - **Mongo**: `mongo:7` in Docker.
 - **Python libs**: `fastapi`, `uvicorn[standard]`, `mlflow` (pinned), `pymongo`, `pydantic-settings`, `pytest`, `httpx`, `scikit-learn` (mock model only).
 - **Env/package manager**: `uv` (or pip + venv).
-- **Local HTTPS**: self-signed local CA via `openssl` (`scripts/make_certs.sh`), passed to MLflow with `REQUESTS_CA_BUNDLE` — no system trust store changes. (MLflow only calls HTTPS URLs.)
+- **Webhook transport (dev)**: plain HTTP via `MLFLOW_WEBHOOK_ALLOWED_SCHEMES=http,https` — Phase 2 spike showed MLflow ignores `REQUESTS_CA_BUNDLE` for webhooks, so a local CA cannot work. Prod: publicly trusted cert.
 
 ## Repo layout
 ```
