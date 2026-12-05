@@ -1,7 +1,9 @@
 """Train a tiny RandomForest on iris and register it as a new version of `demo-classifier`.
 
 Each run creates a new model version with different hyperparameters.
-Usage: python -m scripts.register_mock_model [--n-estimators N] [--max-depth D]
+Usage: python -m scripts.register_mock_model [--n-estimators N] [--max-depth D] [--no-register]
+
+--no-register logs the run + model WITHOUT registering it, so you can register it from the MLflow UI.
 """
 import argparse
 import os
@@ -26,6 +28,7 @@ def main() -> None:
     p.add_argument("--n-estimators", type=int, default=random.choice([10, 50, 100, 200]))
     p.add_argument("--max-depth", type=int, default=random.choice([2, 3, 5, 8]))
     p.add_argument("--random-state", type=int, default=42)
+    p.add_argument("--no-register", action="store_true", help="log the model but do not register it")
     args = p.parse_args()
 
     mlflow.set_tracking_uri(get_settings().mlflow_tracking_uri)
@@ -50,9 +53,14 @@ def main() -> None:
         info = mlflow.sklearn.log_model(
             model,
             name="model",
-            registered_model_name=MODEL_NAME,
+            registered_model_name=None if args.no_register else MODEL_NAME,
             skops_trusted_types=["sklearn.tree._tree.Tree"],
         )
+
+    if args.no_register:
+        print(f"logged run {run.info.run_id} (model NOT registered) params={params}")
+        print(f"register it in the UI: {mlflow.get_tracking_uri()}/#/experiments/{run.info.experiment_id}/runs/{run.info.run_id}")
+        return
 
     # Run tags are NOT copied to the model version -> set version tags explicitly.
     version = info.registered_model_version
