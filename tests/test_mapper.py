@@ -42,7 +42,7 @@ def test_full_mapping():
     assert doc.sync.mlflow_last_updated == datetime(2023, 11, 14, 22, 21, 40, tzinfo=UTC)
     assert doc.sync.synced_at == SYNCED
     assert doc.sync.deleted_at is None
-    assert doc.sync.schema_version == 1
+    assert doc.sync.schema_version == 2
 
 
 def test_missing_metrics_none():
@@ -94,3 +94,11 @@ def test_coerce_param(raw, expected):
     result = coerce_param(raw)
     assert result == expected
     assert type(result) is type(expected)
+
+
+@pytest.mark.parametrize(
+    "aliases, expected",
+    [(["champion"], True), (["challenger", "champion"], True), (["challenger"], False), ([], False), (None, False)],
+)
+def test_champion_flag(aliases, expected):
+    assert map_model_version(make_mv(aliases=aliases), None, SYNCED).champion is expected

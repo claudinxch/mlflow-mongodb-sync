@@ -8,7 +8,13 @@ from app.api.deps import get_sync_service
 from app.config import Settings, get_settings
 from app.core.signature import verify_signature
 from app.core.sync import SyncService
-from app.schemas.webhook_payload import HANDLED_EVENTS, WebhookData, WebhookPayload
+from app.schemas.webhook_payload import (
+    HANDLED_EVENTS,
+    MODEL_EVENTS,
+    VERSION_EVENTS,
+    WebhookData,
+    WebhookPayload,
+)
 
 log = logging.getLogger("webhooks")
 router = APIRouter()
@@ -43,15 +49,27 @@ async def mlflow_webhook(
     except ValidationError:
         raise HTTPException(status_code=400, detail="invalid payload data")
 
+    event = (payload.entity, payload.action)
+    trigger = f"webhook:{payload.entity}.{payload.action}"
+    if event in VERSION_EVENTS and data.version is None:
+        raise HTTPException(status_code=400, detail="payload data has no version")
+
     try:
-        result = await run_in_threadpool(
-            service.sync_model_version,
-            data.name,
-            data.version,
-            trigger=f"webhook:{payload.entity}.{payload.action}",
-        )
+        if event in MODEL_EVENTS:
+            results = await run_in_threadpool(
+                service.sync_registered_model, data.name, trigger=trigger
+            )
+        else:
+            results = [
+                await run_in_threadpool(
+                    service.sync_model_version, data.name, data.version, trigger=trigger
+                )
+            ]
     except Exception:
         log.exception("webhook sync failed model=%s version=%s", data.name, data.version)
         raise HTTPException(status_code=503, detail="sync failed")
 
-    return {"name": result.name, "version": result.version, "result": str(result.outcome)}
+    return {
+        "name": data.name,
+        "results": [{"version": r.version, "result": str(r.outcome)} for r in results],
+    }

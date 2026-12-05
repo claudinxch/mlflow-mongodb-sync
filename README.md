@@ -13,7 +13,9 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
                                           ▲ POST /sync/{name}/{version}, /sync/{name}, /sync/reconcile (API key)
 ```
 
-- **Events handled:** `model_version.created`, `model_version_tag.set`, `model_version_alias.created`.
+- **Events handled:** `model_version.created`, `model_version_tag.set|deleted`, `model_version_alias.created|deleted`.
+- **Alias events re-sync the whole model.** Moving `champion` from v4 to v5 only notifies v5, and
+  `alias.deleted` carries no version. Re-syncing every version keeps exactly one `champion: true`.
 - **The event is only a trigger.** The service always re-fetches the version and its run from
   MLflow, then upserts. The payload is never trusted for data: for example, MLflow 3 sends `run_id: null` on create.
 - **Idempotent:** one document per `(name, version)`, enforced by a unique index. Replayed webhooks are harmless.
@@ -21,7 +23,7 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
   `sync.mlflow_last_updated`. Equal timestamps still write, because tag and alias changes don't bump MLflow's timestamp.
 - **Failures** return 503, so MLflow retries. A bad signature returns 401. Unhandled events return 204.
 
-## Document (schema v1, provisional)
+## Document (schema v2, provisional)
 
 ```json
 {
@@ -31,8 +33,9 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
   "created_at": "2026-12-05T14:02:11Z",
   "tags": { "owner": "ai-team", "dataset": "iris" },
   "aliases": ["champion"],
+  "champion": true,
   "config": { "n_estimators": 100, "max_depth": 5, "random_state": 42 },
-  "sync": { "schema_version": 1, "mlflow_last_updated": "...", "synced_at": "...", "deleted_at": null }
+  "sync": { "schema_version": 2, "mlflow_last_updated": "...", "synced_at": "...", "deleted_at": null }
 }
 ```
 
@@ -43,6 +46,7 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
 | `created_at` | version creation time (UTC) |
 | `tags` | model version tags, without `mlflow.*` |
 | `aliases` | model version aliases, sorted |
+| `champion` | `true` if the version holds the `champion` alias (added in schema v2) |
 | `config` | run params, coerced to bool / int / float where possible |
 | `sync.*` | service metadata, not part of the data contract |
 
@@ -61,6 +65,18 @@ docker compose exec sync-api python -m scripts.register_webhook --url http://syn
 ```
 
 Then follow the demo script below. API docs are at http://localhost:8000/docs.
+
+Live view of Mongo (prints every create/update as it lands):
+
+```bash
+docker compose exec mongo mongosh --quiet models /scripts/watch_mongo.js
+```
+
+All documents at once:
+
+```bash
+docker compose exec mongo mongosh --quiet models --eval 'db.model_versions.find({},{_id:0}).sort({version:1}).toArray()'
+```
 
 ## Run it (local dev)
 
@@ -89,7 +105,8 @@ uv run pytest
 2. Register a few versions *before* the webhook exists, then backfill:
    `curl -X POST -H "X-API-Key: change-me" localhost:8000/sync/reconcile`
 3. Run `uv run python -m scripts.register_mock_model` live. The new version shows up in Mongo within a second.
-4. In the MLflow UI (http://localhost:5000), add the alias `champion` to a version. The document's `aliases` updates.
+4. In the MLflow UI (http://localhost:5000), add the alias `champion` to a version. Its document gets `champion: true`.
+   Move the alias to another version: the old one flips back to `false`.
 5. Walk through the code path: `api/webhooks.py` → `core/sync.py::sync_model_version` → `core/mapper.py` → `adapters/mongo_repo.py`.
 6. Present the TODOs below as deliberate scope.
 

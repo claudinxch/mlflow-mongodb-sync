@@ -10,7 +10,7 @@ When the AI team registers a model version in MLflow, a document in the data tea
 | Trigger | MLflow webhooks (primary) + manual sync/reconcile endpoints |
 | Document shape | One document per model version |
 | Unique key | `(name, version)` — compound unique index, `version` stored as int (maps to MLflow's registered model name + model version) |
-| Events handled | `model_version.created`, `model_version_tag.set`, `model_version_alias.created` |
+| Events handled | `model_version.created`, `model_version_tag.set/deleted` (sync that version), `model_version_alias.created/deleted` (sync the whole model: alias moves only notify the new holder; alias.deleted has no version) |
 | Event handling | Event is a trigger only → always re-fetch from MLflow, then upsert |
 | Processing | Inline in the request (no queue, no BackgroundTasks); failure → 5xx so MLflow retries |
 | Stale-write guard | Skip upsert only if Mongo has a strictly newer `sync.mlflow_last_updated` (equal must still write — tag/alias changes may not bump MLflow's timestamp) |
@@ -121,6 +121,7 @@ Mapping:
 | `created_at` | `ModelVersion.creation_timestamp` (ms → UTC datetime) |
 | `tags` | model version tags, excluding `mlflow.*` system tags (mock script must set them with `set_model_version_tag`; run tags are NOT copied to versions) |
 | `aliases` | `ModelVersion.aliases`, sorted |
+| `champion` | `"champion" in aliases` (schema v2) |
 | `config` | run params, coerced from string → bool / int / float when possible |
 | `sync.*` | service metadata, not part of the data team's contract |
 

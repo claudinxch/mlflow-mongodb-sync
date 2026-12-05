@@ -79,7 +79,7 @@ def post(client, raw, *, ts=None, secret=SECRET, sig=None):
 def test_valid_webhook(client, svc):
     r = post(client, body_for())
     assert r.status_code == 200
-    assert r.json() == {"name": "demo-classifier", "version": 1, "result": "written"}
+    assert r.json() == {"name": "demo-classifier", "results": [{"version": 1, "result": "written"}]}
     assert svc.calls == [("version", "demo-classifier", 1, "webhook:model_version.created")]
 
 
@@ -160,3 +160,30 @@ def test_health(client):
     r = client.get("/health")
     assert r.status_code == 503
     assert r.json()["mongo"] is False and r.json()["mlflow"] is True
+
+
+def test_tag_deleted_syncs_version(client, svc):
+    r = post(client, body_for("model_version_tag", "deleted", {"name": "m", "version": "2", "key": "k"}))
+    assert r.status_code == 200
+    assert svc.calls == [("version", "m", 2, "webhook:model_version_tag.deleted")]
+
+
+def test_alias_created_syncs_whole_model(client, svc):
+    # Moving an alias only notifies the NEW holder; the old holder must be refreshed too.
+    r = post(client, body_for("model_version_alias", "created",
+                              {"name": "m", "alias": "champion", "version": "5"}))
+    assert r.status_code == 200
+    assert svc.calls == [("model", "m")]
+
+
+def test_alias_deleted_without_version_syncs_whole_model(client, svc):
+    # Real MLflow alias.deleted payload has no "version".
+    r = post(client, body_for("model_version_alias", "deleted", {"name": "m", "alias": "champion"}))
+    assert r.status_code == 200
+    assert svc.calls == [("model", "m")]
+
+
+def test_version_event_without_version_400(client, svc):
+    r = post(client, body_for("model_version", "created", {"name": "m"}))
+    assert r.status_code == 400
+    assert svc.calls == []

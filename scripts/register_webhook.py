@@ -12,7 +12,13 @@ from mlflow import MlflowClient
 from app.config import get_settings
 
 WEBHOOK_NAME = "mongo-sync"
-EVENTS = ["model_version.created", "model_version_tag.set", "model_version_alias.created"]
+EVENTS = [
+    "model_version.created",
+    "model_version_tag.set",
+    "model_version_tag.deleted",
+    "model_version_alias.created",
+    "model_version_alias.deleted",
+]
 
 
 def main() -> None:

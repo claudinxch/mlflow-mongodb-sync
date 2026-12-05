@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # v2: added `champion`
 
 
 class Metrics(BaseModel):
