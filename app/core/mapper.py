@@ -49,6 +49,7 @@ def map_model_version(mv, run, synced_at: datetime) -> ModelDocument:
         created_at=created_at,
         tags={k: v for k, v in (mv.tags or {}).items() if not k.startswith("mlflow.")},
         aliases=sorted(mv.aliases or []),
+        champion="champion" in (mv.aliases or []),
         config={k: coerce_param(v) for k, v in params.items()},
         sync=SyncInfo(mlflow_last_updated=last_updated, synced_at=synced_at),
     )

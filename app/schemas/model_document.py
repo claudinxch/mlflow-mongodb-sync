@@ -26,5 +26,6 @@ class ModelDocument(BaseModel):
     created_at: datetime
     tags: dict[str, str]
     aliases: list[str]
+    champion: bool  # True when "champion" is in aliases
     config: dict[str, bool | int | float | str | None]
     sync: SyncInfo
