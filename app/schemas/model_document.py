@@ -1,0 +1,30 @@
+from datetime import datetime
+
+from pydantic import BaseModel
+
+SCHEMA_VERSION = 1
+
+
+class Metrics(BaseModel):
+    accuracy: float | None = None
+    precision: float | None = None
+    recall: float | None = None
+    f1_score: float | None = None
+
+
+class SyncInfo(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    mlflow_last_updated: datetime
+    synced_at: datetime
+    deleted_at: datetime | None = None
+
+
+class ModelDocument(BaseModel):
+    name: str
+    version: int
+    metrics: Metrics
+    created_at: datetime
+    tags: dict[str, str]
+    aliases: list[str]
+    config: dict[str, bool | int | float | str | None]
+    sync: SyncInfo
