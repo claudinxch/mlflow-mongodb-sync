@@ -2,7 +2,7 @@
 
 > **Historical document.** This is the original implementation plan, kept to show how the design decisions were made.
 > Some details are out of date (for example the `certs/` folder and mkcert, dropped when HTTPS webhooks proved
-> unworkable with a local CA). For the current state, see the [README](../README.md) and the [code walkthrough](../CODE_WALKTHROUGH.md).
+> unworkable with a local CA). For the current state, see the [README](../README.md) and the [architecture document](ARCHITECTURE.md).
 
 ## Goal
 When the AI team registers a model version in MLflow, a document in the data team's format is created/updated in MongoDB automatically. MLflow is the source of truth; Mongo is a read-only projection written only by this service.

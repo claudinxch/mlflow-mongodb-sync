@@ -51,6 +51,7 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
 | `sync.*` | service metadata, not part of the data contract |
 
 Contract lives in `app/schemas/model_document.py`; mapping in `app/core/mapper.py` (pure function).
+How every component works, and why: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 Changing the contract = edit those two + bump `SCHEMA_VERSION` + `POST /sync/reconcile`.
 
 ## Run it (Docker, full demo stack)
