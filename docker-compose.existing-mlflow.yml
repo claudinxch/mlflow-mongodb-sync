@@ -1,0 +1,40 @@
+# Mongo + sync-api only, for connecting to an MLflow server that already exists.
+# See docs/CONNECT_EXISTING_MLFLOW.md.
+#
+#   docker compose -f docker-compose.existing-mlflow.yml up -d --build
+#
+# Uses the same host ports as the demo stack (27017, 8000): stop that one first.
+name: mlflow-sync-existing
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+      - ./scripts:/scripts:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  sync-api:
+    build: .
+    # Everything in .env reaches the container, so optional MLflow credentials
+    # (MLFLOW_TRACKING_USERNAME / MLFLOW_TRACKING_PASSWORD or MLFLOW_TRACKING_TOKEN) work.
+    env_file: .env
+    environment:
+      # Overrides .env: the address of YOUR MLflow, as seen from inside this container.
+      MLFLOW_TRACKING_URI: ${EXISTING_MLFLOW_URI:?set EXISTING_MLFLOW_URI in .env}
+      MONGO_URI: mongodb://mongo:27017
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets the container reach an MLflow running on this host
+    ports:
+      - "8000:8000"
+    depends_on:
+      mongo: { condition: service_healthy }
+
+volumes:
+  mongo-data:

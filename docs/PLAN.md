@@ -1,5 +1,9 @@
 # MLflow → Mongo Sync Service — Plan (v1)
 
+> **Historical document.** This is the original implementation plan, kept to show how the design decisions were made.
+> Some details are out of date (for example the `certs/` folder and mkcert, dropped when HTTPS webhooks proved
+> unworkable with a local CA). For the current state, see the [README](../README.md) and the [code walkthrough](../CODE_WALKTHROUGH.md).
+
 ## Goal
 When the AI team registers a model version in MLflow, a document in the data team's format is created/updated in MongoDB automatically. MLflow is the source of truth; Mongo is a read-only projection written only by this service.
 
@@ -204,6 +208,6 @@ Mapping:
 - Optional `sync_events` audit collection.
 
 ## Working with Claude Code
-- Put this file in the repo root and work **one phase per session**: "Implement Phase 4 from PLAN.md".
+- Work **one phase per session**: "Implement Phase 4 from PLAN.md".
 - Commit at the end of each phase.
 - Don't let it skip Phase 2 — validate the webhook path before building on it.

@@ -89,6 +89,12 @@ uv run python -m scripts.register_webhook --url http://localhost:8000/webhooks/m
 uv run pytest
 ```
 
+## Connect an existing MLflow server
+
+To use this service with an MLflow server that is already running (instead of the demo one), see
+[`docs/CONNECT_EXISTING_MLFLOW.md`](docs/CONNECT_EXISTING_MLFLOW.md). It uses `docker-compose.existing-mlflow.yml`,
+which runs only Mongo and the sync API.
+
 ## API
 
 | Method | Path | Auth | Purpose |

@@ -1,6 +1,8 @@
 """Create (or replace) the MLflow webhook pointing at the sync API, then fire a test event.
 
-Usage: python scripts/register_webhook.py [--url https://localhost:8443/webhooks/mlflow]
+Usage: python scripts/register_webhook.py [--url http://localhost:8000/webhooks/mlflow]
+
+--url is where MLflow will POST events, as seen FROM THE MLFLOW SERVER (not from this machine).
 """
 import argparse
 import os
@@ -23,7 +25,7 @@ EVENTS = [
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--url", default="https://localhost:8443/webhooks/mlflow")
+    p.add_argument("--url", default="http://localhost:8000/webhooks/mlflow")
     args = p.parse_args()
 
     s = get_settings()
