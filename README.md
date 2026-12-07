@@ -59,14 +59,16 @@ Prefer **additive changes**: add fields, never rename or remove them, so existin
 
 ```bash
 cp .env.example .env
-# generate the MLflow webhook-secret encryption key and put it in .env:
-python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"
+# In .env: replace both `change-me` secrets (MLFLOW_WEBHOOK_SECRET, SYNC_API_KEY) with random strings, and set
+# MLFLOW_WEBHOOK_SECRET_ENCRYPTION_KEY to a key generated with:
+uv run --no-project --with cryptography python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"
 
 docker compose up -d --build           # mongo :27017, mlflow :5000, sync-api :8000
 docker compose exec sync-api python -m scripts.register_webhook --url http://sync-api:8000/webhooks/mlflow
 ```
 
-Then follow the demo script below. API docs are at http://localhost:8000/docs.
+To show the backfill in the demo script below (step 2), run the `register_webhook` command *after* step 2 instead.
+API docs are at http://localhost:8000/docs.
 
 Live view of Mongo (prints every create/update as it lands):
 
@@ -97,6 +99,11 @@ To use this service with an MLflow server that is already running (instead of th
 [`docs/CONNECT_EXISTING_MLFLOW.md`](docs/CONNECT_EXISTING_MLFLOW.md). It uses `docker-compose.existing-mlflow.yml`,
 which runs only Mongo and the sync API.
 
+## Using an AI coding agent
+
+`AGENTS.md` has instructions for AI coding agents (commands, setup steps, invariants, MLflow pitfalls).
+`CLAUDE.md` loads it, plus this README and `docs/ARCHITECTURE.md`, for Claude Code.
+
 ## API
 
 | Method | Path | Auth | Purpose |
@@ -110,9 +117,14 @@ which runs only Mongo and the sync API.
 ## Demo script
 
 1. Show the empty collection: `docker compose exec mongo mongosh models --eval 'db.model_versions.find()'`
-2. Register a few versions *before* the webhook exists, then backfill:
-   `curl -X POST -H "X-API-Key: change-me" localhost:8000/sync/reconcile`
+2. Before registering the webhook, create a few versions with `uv run python -m scripts.register_mock_model`,
+   then backfill them (use your `SYNC_API_KEY` from `.env`):
+   `curl -X POST -H "X-API-Key: <SYNC_API_KEY>" localhost:8000/sync/reconcile`
+   Then register the webhook (see "Run it" above).
 3. Run `uv run python -m scripts.register_mock_model` live. The new version shows up in Mongo within a second.
+   To register a version from the MLflow UI instead, run it with `--no-register`. It logs the run without
+   registering it, and prints the run's URL, where the "Register model" button is available.
+   (Runs that are already registered don't show that button.)
 4. In the MLflow UI (http://localhost:5000), add the alias `champion` to a version. Its document gets `champion: true`.
    Move the alias to another version: the old one flips back to `false`.
 5. Walk through the code path: `api/webhooks.py` → `core/sync.py::sync_model_version` → `core/mapper.py` → `adapters/mongo_repo.py`.
@@ -127,7 +139,11 @@ which runs only Mongo and the sync API.
 - **`MLFLOW_WEBHOOK_SECRET_ENCRYPTION_KEY` must be set.** Otherwise every MLflow worker and every restart
   generates its own key, and stored webhooks can no longer be decrypted: listing and delivery return 500.
 - **`MLFLOW_WEBHOOK_ALLOW_PRIVATE_IPS=true`** is needed when MLflow and the sync API share a private
-  network. Decide this with whoever runs MLflow.
+  network. It relaxes MLflow's SSRF protection, so enable it deliberately on the MLflow server.
+- **Webhooks need a database backend store** (sqlite, postgres, mysql…). The file store (`./mlruns`) doesn't support them.
+- **Creating webhooks requires an admin account** when MLflow authentication is enabled.
+- **`mlflow server --allowed-hosts`** must include the host the sync API uses to reach MLflow (e.g. `mlflow:5000`
+  in compose). Otherwise MLflow rejects the requests.
 - **Run tags are not copied to model versions.** Version tags must be set explicitly (see `scripts/register_mock_model.py`).
 - **`search_model_versions` doesn't return aliases**, so per-model sync re-fetches each version.
 - **The sklearn `log_model` in MLflow 3.18 uses skops**, so tree models need `skops_trusted_types`.
