@@ -42,7 +42,6 @@ def test_full_mapping():
     assert doc.sync.mlflow_last_updated == datetime(2023, 11, 14, 22, 21, 40, tzinfo=UTC)
     assert doc.sync.synced_at == SYNCED
     assert doc.sync.deleted_at is None
-    assert doc.sync.schema_version == 2
 
 
 def test_missing_metrics_none():

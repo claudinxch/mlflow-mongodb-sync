@@ -23,7 +23,7 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
   `sync.mlflow_last_updated`. Equal timestamps still write, because tag and alias changes don't bump MLflow's timestamp.
 - **Failures** return 503, so MLflow retries. A bad signature returns 401. Unhandled events return 204.
 
-## Document (schema v2, provisional)
+## Document
 
 ```json
 {
@@ -35,7 +35,7 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
   "aliases": ["champion"],
   "champion": true,
   "config": { "n_estimators": 100, "max_depth": 5, "random_state": 42 },
-  "sync": { "schema_version": 2, "mlflow_last_updated": "...", "synced_at": "...", "deleted_at": null }
+  "sync": { "mlflow_last_updated": "...", "synced_at": "...", "deleted_at": null }
 }
 ```
 
@@ -46,13 +46,14 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
 | `created_at` | version creation time (UTC) |
 | `tags` | model version tags, without `mlflow.*` |
 | `aliases` | model version aliases, sorted |
-| `champion` | `true` if the version holds the `champion` alias (added in schema v2) |
+| `champion` | `true` if the version holds the `champion` alias |
 | `config` | run params, coerced to bool / int / float where possible |
 | `sync.*` | service metadata, not part of the data contract |
 
 Contract lives in `app/schemas/model_document.py`; mapping in `app/core/mapper.py` (pure function).
 How every component works, and why: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-Changing the contract = edit those two + bump `SCHEMA_VERSION` + `POST /sync/reconcile`.
+Changing the contract = edit those two + `POST /sync/reconcile` to rewrite existing documents.
+Prefer **additive changes**: add fields, never rename or remove them, so existing readers keep working and simply ignore new fields.
 
 ## Run it (Docker, full demo stack)
 
@@ -138,3 +139,4 @@ which runs only Mongo and the sync API.
 - Ownership proposal: the AI team owns the service and the data team owns the schema.
 - Real TLS for webhooks in production, plus a decision on `ALLOW_PRIVATE_IPS`.
 - Optional `sync_events` audit collection.
+- Optional schema versioning (`sync.schema_version`), if the document shape is expected to evolve. It's commented out in `app/schemas/model_document.py`.

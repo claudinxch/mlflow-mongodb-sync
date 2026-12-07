@@ -13,7 +13,7 @@ function show(d, label) {
   print(`tags:    ${JSON.stringify(d.tags)}`);
   print(`config:  ${JSON.stringify(d.config)}`);
   print(`metrics: accuracy=${d.metrics.accuracy}  f1=${d.metrics.f1_score}`);
-  print(`synced:  ${d.sync.synced_at.toISOString()}  (schema v${d.sync.schema_version})`);
+  print(`synced:  ${d.sync.synced_at.toISOString()}`);
 }
 
 let first = true;

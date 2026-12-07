@@ -170,8 +170,8 @@ The mapper expects certain names. A real model that doesn't follow them still sy
 | `config` | **run** params | `{}` |
 | `champion` | the version has the `champion` alias | `false` |
 
-If the models log metrics under other names (`val_accuracy`, `f1`…), change `METRIC_KEYS` in `app/core/mapper.py`, bump
-`SCHEMA_VERSION`, and run reconcile again.
+If the models log metrics under other names (`val_accuracy`, `f1`…), change `METRIC_KEYS` in `app/core/mapper.py`
+(and the matching fields in `app/schemas/model_document.py`), then run reconcile again.
 
 ---
 

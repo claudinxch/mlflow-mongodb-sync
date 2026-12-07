@@ -112,11 +112,17 @@ Pydantic models for the Mongo document: `ModelDocument`, which contains `Metrics
 - **`sync` is a separate sub-object** holding the service's own bookkeeping:
   - `synced_at`: when the document was last written
   - `mlflow_last_updated`: MLflow's timestamp, used by the stale-write guard
-  - `schema_version`
   - `deleted_at`: reserved for soft delete
 
   Keeping these apart from the contract fields means consumers can ignore them.
-- **`SCHEMA_VERSION = 2`:** incremented when `champion` was added, so consumers can tell document shapes apart.
+- **No schema versioning:** the document shape is a fixed, agreed contract. If it ever changes, the change is made
+  in the schema and mapper, and a reconcile rewrites every existing document to the new shape.
+  Versioning is left as an option: `model_document.py` contains a commented-out `SCHEMA_VERSION` and
+  `sync.schema_version` field. Enabled, every document records its shape version, so readers can find documents still
+  in an old shape (for example `{"sync.schema_version": {"$lt": 2}}`) until a reconcile rewrites them.
+- **Contract changes should be additive:** add fields, never rename or remove them. Existing readers keep working and
+  ignore the new fields (adding `champion` was such a change). Skipping existing documents during reconcile would *not*
+  preserve an old shape, because any webhook event rewrites a document in the current shape.
 
 ### `app/schemas/webhook_payload.py`: incoming events
 
@@ -363,7 +369,7 @@ The suite needs no Docker or running services: `uv run pytest`.
 | **One document per model version** | Matches how versions are referenced ("v5 of model X"), and gives a natural unique key. | Model-level data is repeated in each document. |
 | **Upsert + unique index** | Duplicates are impossible, and replays are harmless. | Negligible. |
 | **Strictly-newer stale-write guard** | Out-of-order deliveries can't overwrite newer data. | See the race condition in section 8. |
-| **Fixed metric fields** | A stable contract for consumers. | A new metric needs a code change and a schema version bump. |
+| **Fixed metric fields** | A stable contract for consumers. | A new metric needs a code change and a reconcile. |
 | **Soft delete (planned)** | Consumers keep history for deleted versions. | Not implemented yet. |
 | **HTTP for webhooks in development** | MLflow's webhook client doesn't trust private CAs, so local HTTPS isn't possible. | Production needs a publicly trusted certificate. |
 
