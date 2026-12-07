@@ -96,6 +96,8 @@ Prefer **additive changes**: add fields, never rename or remove them, so existin
 - **Store datetimes as BSON dates** (`model_dump()`, not `mode="json"`).
 - **Blocking I/O stays off the event loop.** Use plain `def` endpoints, or `run_in_threadpool` in `async` handlers.
 - **Unique index on `(name, version)`**, and writes are upserts.
+- **Syncs of the same version are serialized** by an in-process per-version lock in `SyncService`. Keep the API a
+  single process (no `--workers`), or replace the lock with a distributed one before scaling out.
 
 ## MLflow pitfalls (verified with MLflow 3.18)
 
@@ -107,6 +109,8 @@ Prefer **additive changes**: add fields, never rename or remove them, so existin
 - Creating webhooks requires an admin account when MLflow auth is enabled.
 - Run tags are not copied to model versions. Version tags must be set on the version itself.
 - `search_model_versions` does not populate `aliases`. Fetch each version with `get_model_version`.
+- MLflow caches its webhook list for 60 seconds (`MLFLOW_WEBHOOK_CACHE_TTL`). Events right after registering a webhook may not be sent. Wait a minute
+  before testing, and use `POST /sync/reconcile` to catch anything missed.
 - `mlflow server --allowed-hosts` must include the host the sync API uses to reach MLflow.
 
 ## Conventions

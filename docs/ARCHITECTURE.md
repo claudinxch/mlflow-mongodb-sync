@@ -80,6 +80,9 @@ For the same reason, the demo stack sets two MLflow server flags:
 
 Registered webhooks can be inspected with `MlflowClient().list_webhooks()`.
 
+**Delay after registering:** MLflow caches its webhook list for 60 seconds (`MLFLOW_WEBHOOK_CACHE_TTL`). Real events can take up to a minute after
+registration to start arriving. The test delivery `register_webhook.py` sends bypasses that cache, so it succeeds immediately.
+
 To connect the service to an MLflow server that already exists, see [CONNECT_EXISTING_MLFLOW.md](CONNECT_EXISTING_MLFLOW.md).
 
 ---
@@ -213,6 +216,12 @@ Supporting design:
 - **`Protocol` classes** (`MlflowSource`, `DocumentStore`) describe what the service needs, not which concrete class
   provides it. That's what lets the tests use fake implementations.
 - **`clock` is injectable**, like `synced_at` in the mapper, to keep tests deterministic.
+- **Per-version lock:** syncs of the *same* `(name, version)` run one at a time, while different versions still run in
+  parallel. MLflow delivers events in parallel: a new version's `created` event and its first `tag.set` events arrive
+  together. Without the lock, a sync that fetched *before* a tag was set could finish *last* and overwrite the newer
+  data. Both carry the same MLflow timestamp, so the stale-write guard can't catch this. With the lock, each sync's
+  fetch happens after the previous sync's write, so the last write always holds the newest data. The lock is
+  in-process: it assumes a single API process (see section 8).
 - **One structured log line per sync**, which makes it possible to trace any write back to its trigger:
   ```
   sync trigger=webhook:model_version_alias.created model=demo-classifier version=5 result=written
@@ -368,7 +377,7 @@ The suite needs no Docker or running services: `uv run pytest`.
 | **Events are triggers; always re-fetch** | Payloads can be incomplete, and a re-fetch always gets the current state. | Two extra MLflow calls per event. |
 | **One document per model version** | Matches how versions are referenced ("v5 of model X"), and gives a natural unique key. | Model-level data is repeated in each document. |
 | **Upsert + unique index** | Duplicates are impossible, and replays are harmless. | Negligible. |
-| **Strictly-newer stale-write guard** | Out-of-order deliveries can't overwrite newer data. | See the race condition in section 8. |
+| **Strictly-newer stale-write guard + per-version lock** | Out-of-order or concurrent deliveries can't overwrite newer data. | The lock only covers one process (section 8). |
 | **Fixed metric fields** | A stable contract for consumers. | A new metric needs a code change and a reconcile. |
 | **Soft delete (planned)** | Consumers keep history for deleted versions. | Not implemented yet. |
 | **HTTP for webhooks in development** | MLflow's webhook client doesn't trust private CAs, so local HTTPS isn't possible. | Production needs a publicly trusted certificate. |
@@ -377,11 +386,10 @@ The suite needs no Docker or running services: `uv run pytest`.
 
 ## 8. Known limitations
 
-1. **Race condition on concurrent tag changes.**
-   - If two events for the same version arrive together, request A can fetch *before* a tag change and write
-     *after* request B. Both carry the same MLflow timestamp, so the guard lets A's older data through.
-   - The next event or a reconcile corrects it.
-   - A complete fix would compare document content, or serialize syncs per version.
+1. **The per-version lock only works within one process.** Concurrent syncs of the same version are serialized
+   in memory (section 3). Running several API workers or replicas would bring back the race where an older fetch
+   overwrites newer data. Scaling out would need a distributed lock (for example in Mongo or Redis), or routing each
+   version's events to a single worker.
 2. **Alias events re-sync the whole model.**
    - For models with many versions, this can approach MLflow's delivery timeout and cause retries.
    - A cheaper approach: re-sync only the documents that currently hold the alias, plus the new holder.

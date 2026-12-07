@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import StrEnum
@@ -56,10 +57,27 @@ class SyncService:
         self.mlflow = mlflow
         self.repo = repo
         self.clock = clock
+        # One lock per (name, version): syncs of the same version run one at a time, so an older
+        # fetch can never overwrite a newer one (MLflow delivers events in parallel, e.g. a version's
+        # `created` and its first `tag.set` arrive together). Different versions still sync in parallel.
+        # In-process only: running several workers/replicas would need a distributed lock.
+        self._locks: dict[tuple[str, int], threading.Lock] = {}
+        self._locks_guard = threading.Lock()
+
+    def _lock_for(self, name: str, version: int) -> threading.Lock:
+        with self._locks_guard:
+            return self._locks.setdefault((name, version), threading.Lock())
 
     def sync_model_version(self, name: str, version: int, *, trigger: str = "manual") -> SyncResult:
-        """Fetch -> map -> stale-write guard -> upsert. Other errors propagate (caller maps to 5xx)."""
+        """Fetch -> map -> stale-write guard -> upsert, serialized per version.
+
+        Other errors propagate (caller maps to 5xx).
+        """
         version = int(version)
+        with self._lock_for(name, version):
+            return self._sync_locked(name, version, trigger)
+
+    def _sync_locked(self, name: str, version: int, trigger: str) -> SyncResult:
         try:
             mv = self.mlflow.get_model_version(name, version)
         except MlflowException as exc:

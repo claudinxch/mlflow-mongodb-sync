@@ -124,6 +124,9 @@ test delivery: success=True status=200 error=None
 
 `success=True` means direction ① works too. Running the script again is safe: it replaces the old `mongo-sync` webhook.
 
+> ⏱️ MLflow caches its webhook list for 60 seconds (`MLFLOW_WEBHOOK_CACHE_TTL`). Real events (unlike the test delivery) can take up to a minute after
+> registration to start arriving. Wait a minute before testing in Step 5.
+
 Before relying on it, test it from the MLflow server, to make sure the address is reachable from *there*:
 
 ```bash

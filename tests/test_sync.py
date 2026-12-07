@@ -1,3 +1,5 @@
+import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -186,3 +188,53 @@ def test_run_id_none():
     doc = repo.docs[("m", 3)]
     assert doc["config"] == {}
     assert set(doc["metrics"].values()) == {None}
+
+
+class SlowFirstFetchMlflow(FakeMlflow):
+    """The first fetch returns the version as it is *now*, then stalls until released,
+    reproducing a `created` event whose fetch happens before a tag is set but finishes last."""
+
+    def __init__(self, mv, runs):
+        super().__init__([mv], runs)
+        self.first_fetched = threading.Event()
+        self.release_first = threading.Event()
+        self.calls = 0
+        self.calls_guard = threading.Lock()
+
+    def get_model_version(self, name, version):
+        with self.calls_guard:
+            self.calls += 1
+            first = self.calls == 1
+        snapshot = super().get_model_version(name, version)
+        if first:
+            self.first_fetched.set()
+            assert self.release_first.wait(5)
+        return snapshot
+
+
+def test_concurrent_syncs_of_same_version_keep_newest_data():
+    runs = {"r1": make_run({"accuracy": 0.9}, {"lr": "0.01"})}
+    mlflow = SlowFirstFetchMlflow(make_mv(tags=[ModelVersionTag("owner", "a")]), runs)
+    repo = FakeRepo()
+    svc = SyncService(mlflow, repo, lambda: NOW)
+
+    a = threading.Thread(target=svc.sync_model_version, args=("m", 3))
+    a.start()
+    assert mlflow.first_fetched.wait(5)  # A holds the old snapshot (owner only)
+
+    # A tag is added in MLflow (same last_updated timestamp), and its event triggers a second sync.
+    mlflow.versions[("m", 3)] = make_mv(tags=[ModelVersionTag("owner", "a"), ModelVersionTag("dataset", "d")])
+    b = threading.Thread(target=svc.sync_model_version, args=("m", 3))
+    b.start()
+    time.sleep(0.2)  # without the per-version lock, B would finish here and A would overwrite it
+    mlflow.release_first.set()
+    a.join(5)
+    b.join(5)
+
+    assert repo.docs[("m", 3)]["tags"] == {"owner": "a", "dataset": "d"}
+
+
+def test_different_versions_are_not_serialized():
+    svc, _, _ = build([make_mv()])
+    assert svc._lock_for("m", 3) is svc._lock_for("m", 3)
+    assert svc._lock_for("m", 3) is not svc._lock_for("m", 4)

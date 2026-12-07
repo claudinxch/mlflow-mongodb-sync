@@ -19,6 +19,8 @@ MLflow is the source of truth. Mongo is a read-only projection, written only by 
 - **The event is only a trigger.** The service always re-fetches the version and its run from
   MLflow, then upserts. The payload is never trusted for data: for example, MLflow 3 sends `run_id: null` on create.
 - **Idempotent:** one document per `(name, version)`, enforced by a unique index. Replayed webhooks are harmless.
+- **Serialized per version:** concurrent events for the same version (e.g. `created` plus its first tags) are synced
+  one at a time, so an older fetch can't overwrite newer data. This assumes a single API process.
 - **Stale-write guard:** a write is skipped only if Mongo already has a *strictly newer*
   `sync.mlflow_last_updated`. Equal timestamps still write, because tag and alias changes don't bump MLflow's timestamp.
 - **Failures** return 503, so MLflow retries. A bad signature returns 401. Unhandled events return 204.
@@ -120,7 +122,8 @@ which runs only Mongo and the sync API.
 2. Before registering the webhook, create a few versions with `uv run python -m scripts.register_mock_model`,
    then backfill them (use your `SYNC_API_KEY` from `.env`):
    `curl -X POST -H "X-API-Key: <SYNC_API_KEY>" localhost:8000/sync/reconcile`
-   Then register the webhook (see "Run it" above).
+   Then register the webhook (see "Run it" above), and wait about a minute before step 3: MLflow caches its
+   webhook list for 60 seconds, so events right after registration may not be sent.
 3. Run `uv run python -m scripts.register_mock_model` live. The new version shows up in Mongo within a second.
    To register a version from the MLflow UI instead, run it with `--no-register`. It logs the run without
    registering it, and prints the run's URL, where the "Register model" button is available.
@@ -144,6 +147,8 @@ which runs only Mongo and the sync API.
 - **Creating webhooks requires an admin account** when MLflow authentication is enabled.
 - **`mlflow server --allowed-hosts`** must include the host the sync API uses to reach MLflow (e.g. `mlflow:5000`
   in compose). Otherwise MLflow rejects the requests.
+- **MLflow caches its webhook list for 60 seconds (`MLFLOW_WEBHOOK_CACHE_TTL`).** Real events can start up to a minute after the webhook is registered
+  (the script's test delivery isn't affected). Events missed in that window are fixed by `POST /sync/reconcile`.
 - **Run tags are not copied to model versions.** Version tags must be set explicitly (see `scripts/register_mock_model.py`).
 - **`search_model_versions` doesn't return aliases**, so per-model sync re-fetches each version.
 - **The sklearn `log_model` in MLflow 3.18 uses skops**, so tree models need `skops_trusted_types`.
